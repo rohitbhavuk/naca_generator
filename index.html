@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>NACA 4-Digit Airfoil Generator</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body style="font-family:Arial;text-align:center;background:#f4f6f9;">
+
+<h2>NACA 4-Digit Airfoil Generator</h2>
+
+<input type="text" id="naca" placeholder="Enter NACA (e.g. 2412)">
+<input type="number" id="points" placeholder="Number of points (e.g. 100)">
+<br><br>
+
+<button onclick="generateAirfoil()">Generate Airfoil</button>
+<button onclick="downloadExcel()">Download Excel</button>
+
+<div id="plot" style="width:90%;height:500px;margin:auto;"></div>
+
+<script>
+let X = [], Y = [];
+
+function generateAirfoil() {
+    let naca = document.getElementById("naca").value;
+    let n = parseInt(document.getElementById("points").value);
+
+    if (naca.length !== 4 || isNaN(n)) {
+        alert("Please enter valid inputs!");
+        return;
+    }
+
+    let m = parseInt(naca[0]) / 100;
+    let p = parseInt(naca[1]) / 10;
+    let t = parseInt(naca.slice(2)) / 100;
+
+    let c = 1;
+
+    let x = [];
+    for (let i = 0; i < n; i++) {
+        let b = Math.PI * i / (n - 1);
+        x.push((c / 2) * (1 - Math.cos(b)));
+    }
+
+    let yt = x.map(xi =>
+        5 * t * (
+            0.2969 * Math.sqrt(xi / c)
+            - 0.1260 * (xi / c)
+            - 0.3516 * Math.pow(xi / c, 2)
+            + 0.2843 * Math.pow(xi / c, 3)
+            - 0.1036 * Math.pow(xi / c, 4)
+        )
+    );
+
+    let yc = [], dyc_dx = [];
+
+    for (let i = 0; i < x.length; i++) {
+        if (x[i] < p * c) {
+            yc.push(m / (p * p) * (2 * p * (x[i] / c) - Math.pow(x[i] / c, 2)));
+            dyc_dx.push(2 * m / (p * p) * (p - x[i] / c));
+        } else {
+            yc.push(m / Math.pow((1 - p), 2) * ((1 - 2 * p) + 2 * p * (x[i] / c) - Math.pow(x[i] / c, 2)));
+            dyc_dx.push(2 * m / Math.pow((1 - p), 2) * (p - x[i] / c));
+        }
+    }
+
+    let theta = dyc_dx.map(d => Math.atan(d));
+
+    let xu = [], yu = [], xl = [], yl = [];
+
+    for (let i = 0; i < x.length; i++) {
+        xu.push(x[i] - yt[i] * Math.sin(theta[i]));
+        yu.push(yc[i] + yt[i] * Math.cos(theta[i]));
+        xl.push(x[i] + yt[i] * Math.sin(theta[i]));
+        yl.push(yc[i] - yt[i] * Math.cos(theta[i]));
+    }
+
+    X = xu.slice().reverse().concat(xl.slice(1));
+    Y = yu.slice().reverse().concat(yl.slice(1));
+
+    let trace = {
+        x: X,
+        y: Y,
+        mode: 'lines',
+        line: { width: 3 }
+    };
+
+    let layout = {
+        title: 'NACA ' + naca + ' Airfoil',
+        xaxis: { title: 'x' },
+        yaxis: { title: 'y', scaleanchor: "x" }
+    };
+
+    Plotly.newPlot('plot', [trace], layout);
+}
+
+function downloadExcel() {
+    if (X.length === 0) {
+        alert("Generate airfoil first!");
+        return;
+    }
+
+    let data = X.map((x, i) => ({ X: x, Y: Y[i] }));
+
+    let ws = XLSX.utils.json_to_sheet(data);
+    let wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Airfoil");
+
+    XLSX.writeFile(wb, "NACA_Airfoil.xlsx");
+}
+</script>
+
+</body>
+</html>
